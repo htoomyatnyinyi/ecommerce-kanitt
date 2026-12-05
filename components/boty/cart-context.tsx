@@ -20,6 +20,8 @@ interface CartContextType {
   removeItem: (id: string) => void
   updateQuantity: (id: string, quantity: number) => void
   clearCart: () => void
+  isOpen: boolean
+  setIsOpen: (open: boolean) => void
   itemCount: number
   subtotal: number
   isHydrated: boolean
@@ -31,6 +33,7 @@ const CART_STORAGE_KEY = "boty-kanitt-cart"
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([])
   const [isHydrated, setIsHydrated] = useState(false)
+  const [isOpen, setIsOpen] = useState(false)
 
   useEffect(() => {
     try {
@@ -55,6 +58,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         ? current.map(item => item.id === newItem.id ? { ...item, quantity: Math.min(99, item.quantity + quantity) } : item)
         : [...current, { ...newItem, quantity: Math.min(99, quantity) }]
     })
+    setIsOpen(true)
   }
   const removeItem = (id: string) => setItems(current => current.filter(item => item.id !== id))
   const updateQuantity = (id: string, quantity: number) => quantity < 1
@@ -62,11 +66,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     : setItems(current => current.map(item => item.id === id ? { ...item, quantity: Math.min(99, quantity) } : item))
   const clearCart = () => setItems([])
   const value = useMemo(() => ({
-    items, addItem, removeItem, updateQuantity, clearCart,
+    items, addItem, removeItem, updateQuantity, clearCart, isOpen, setIsOpen,
     itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
     subtotal: items.reduce((sum, item) => sum + item.price * item.quantity, 0),
     isHydrated,
-  }), [items, isHydrated])
+  }), [items, isHydrated, isOpen])
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }

@@ -1,17 +1,21 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import Link from "next/link"
-import { Menu, X, ShoppingBag, Search, User } from "lucide-react"
-import { useCart } from "./cart-context"
+import { useState } from "react";
+import Link from "next/link";
+import { Menu, X, ShoppingBag, Search, User } from "lucide-react";
+import { CartDrawer } from "./cart-drawer";
+import { useCart } from "./cart-context";
 
 export function Header() {
-  const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const { itemCount } = useCart()
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { itemCount, setIsOpen } = useCart();
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 px-4 pt-4">
-      <nav className="max-w-7xl mx-auto px-6 lg:px-8 backdrop-blur-md rounded-lg py-0 my-0 animate-scale-fade-in bg-[rgba(255,255,255,0.4)] border border-[rgba(255,255,255,0.32)]" style={{ boxShadow: 'rgba(0, 0, 0, 0.1) 0px 10px 50px' }}>
+      <nav
+        className="max-w-7xl mx-auto px-6 lg:px-8 backdrop-blur-md rounded-lg py-0 my-0 animate-scale-fade-in bg-[rgba(255,255,255,0.4)] border border-[rgba(255,255,255,0.32)]"
+        style={{ boxShadow: "rgba(0, 0, 0, 0.1) 0px 10px 50px" }}
+      >
         <div className="flex items-center justify-between h-[68px]">
           {/* Mobile menu button */}
           <button
@@ -20,7 +24,11 @@ export function Header() {
             onClick={() => setIsMenuOpen(!isMenuOpen)}
             aria-label="Toggle menu"
           >
-            {isMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {isMenuOpen ? (
+              <X className="w-5 h-5" />
+            ) : (
+              <Menu className="w-5 h-5" />
+            )}
           </button>
 
           {/* Desktop Navigation - Left */}
@@ -47,7 +55,9 @@ export function Header() {
 
           {/* Logo */}
           <Link href="/" className="absolute left-1/2 -translate-x-1/2">
-            <h1 className="font-serif text-3xl tracking-wider text-foreground">Boty</h1>
+            <h1 className="font-serif text-3xl tracking-wider text-foreground">
+              kanitt
+            </h1>
           </Link>
 
           {/* Right Actions */}
@@ -66,8 +76,9 @@ export function Header() {
             >
               <User className="w-5 h-5" />
             </Link>
-            <Link
-              href="/cart"
+            <button
+              type="button"
+              onClick={() => setIsOpen(true)}
               className="relative p-2 text-foreground/70 hover:text-foreground boty-transition"
               aria-label="Cart"
             >
@@ -77,9 +88,11 @@ export function Header() {
                   {itemCount}
                 </span>
               )}
-            </Link>
+            </button>
           </div>
         </div>
+
+        <CartDrawer />
 
         {/* Mobile Navigation */}
         <div
@@ -116,5 +129,5 @@ export function Header() {
         </div>
       </nav>
     </header>
-  )
+  );
 }

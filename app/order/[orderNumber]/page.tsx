@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
+import QRCode from "qrcode"
 import { Header } from "@/components/boty/header"
 import { Footer } from "@/components/boty/footer"
 import { readApiResponse } from "@/lib/api-response"
@@ -13,6 +14,12 @@ type Order = {
   deliveryStatus: string
   deliveryAddress: string | null
   trackingNote?: string | null
+  paymentMethod: string
+  paymentStatus: string
+  paymentQrPayload?: string | null
+  paymentTransactionRefId?: string | null
+  paymentExpiresAt?: string | null
+  paymentPaidAt?: string | null
   currencyCode: string
   totalAmount: number | string
   items: Array<{ name: string; variantName?: string; quantity: number; price: number | string }>
@@ -25,6 +32,7 @@ export default function OrderStatusPage() {
   const [order, setOrder] = useState<Order | null>(null)
   const [error, setError] = useState("")
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
+  const [paymentQrImage, setPaymentQrImage] = useState("")
 
   const refresh = useCallback(async () => {
     setError("")
@@ -44,6 +52,13 @@ export default function OrderStatusPage() {
     return () => window.clearInterval(timer)
   }, [refresh])
 
+  useEffect(() => {
+    if (!order?.paymentQrPayload || order.paymentStatus !== "PENDING") { setPaymentQrImage(""); return }
+    let active = true
+    QRCode.toDataURL(order.paymentQrPayload, { width: 280, margin: 1 }).then(url => { if (active) setPaymentQrImage(url) }).catch(() => { if (active) setPaymentQrImage("") })
+    return () => { active = false }
+  }, [order?.paymentQrPayload, order?.paymentStatus])
+
   const currentStage = order?.deliveryStatus === "PICKED_UP" ? deliveryStages.length : deliveryStages.indexOf(order?.deliveryStatus || "")
 
   return <main className="min-h-screen">
@@ -56,6 +71,7 @@ export default function OrderStatusPage() {
       {order && <div className="mt-8 rounded-3xl border border-border bg-card p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">Order</p><p className="text-xl font-semibold">{order.orderNumber}</p></div><span className="rounded-full bg-primary/10 px-4 py-2 text-sm text-primary">{order.status.replaceAll("_", " ")}</span></div>
         {order.deliveryAddress && <div className="mt-5 rounded-xl border border-border p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Delivering to</p><p className="mt-1 whitespace-pre-wrap text-sm">{order.deliveryAddress}</p><Link href="/account" className="mt-2 inline-block text-xs text-primary underline">Manage saved address</Link></div>}
+        <div className="mt-5 rounded-xl border border-border p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Payment</p><p className="mt-1 font-medium">{order.paymentMethod === "MYANMYANPAY" ? "MyanMyanPay MMQR" : "Cash on delivery"} · {order.paymentStatus.replaceAll("_", " ")}</p>{order.paymentTransactionRefId && <p className="mt-1 text-xs text-muted-foreground">Transaction reference: {order.paymentTransactionRefId}</p>}{order.paymentStatus === "PENDING" && order.paymentQrPayload && <div className="mt-4 rounded-xl bg-white p-4 text-center text-slate-900"><p className="text-sm font-semibold">Scan to pay {Number(order.totalAmount).toLocaleString()} {order.currencyCode}</p>{paymentQrImage ? <img src={paymentQrImage} alt="MyanMyanPay payment QR" className="mx-auto mt-3 h-64 w-64" /> : <p className="py-8 text-sm">Preparing QR…</p>}{order.paymentExpiresAt && <p className="mt-2 text-xs text-slate-500">QR expires {new Date(order.paymentExpiresAt).toLocaleString()}</p>}<p className="mt-2 text-xs text-slate-500">Payment status is checked automatically every 30 seconds.</p></div>}</div>
         <h2 className="mt-7 font-serif text-xl">Delivery progress</h2>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{deliveryStages.map((stage, index) => {
           const reached = index <= currentStage
