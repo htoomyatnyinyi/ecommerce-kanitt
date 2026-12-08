@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import QRCode from "qrcode"
@@ -14,6 +14,12 @@ type Order = {
   deliveryStatus: string
   deliveryAddress: string | null
   trackingNote?: string | null
+  deliveryProvider?: string | null
+  deliveryPersonName?: string | null
+  deliveryPersonPhone?: string | null
+  deliveryTrackingCode?: string | null
+  deliveryAssignedAt?: string | null
+  deliveredAt?: string | null
   paymentMethod: string
   paymentStatus: string
   paymentQrPayload?: string | null
@@ -33,6 +39,8 @@ export default function OrderStatusPage() {
   const [error, setError] = useState("")
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   const [paymentQrImage, setPaymentQrImage] = useState("")
+  const [deliveryNotice, setDeliveryNotice] = useState("")
+  const previousDeliveryState = useRef<string | null>(null)
 
   const refresh = useCallback(async () => {
     setError("")
@@ -53,6 +61,15 @@ export default function OrderStatusPage() {
   }, [refresh])
 
   useEffect(() => {
+    if (!order) return
+    const state = `${order.deliveryStatus}|${order.deliveryPersonName || ""}|${order.deliveryPersonPhone || ""}|${order.deliveryTrackingCode || ""}|${order.trackingNote || ""}|${order.paymentStatus}`
+    if (previousDeliveryState.current !== null && previousDeliveryState.current !== state) {
+      setDeliveryNotice(`Order update: ${order.deliveryStatus.replaceAll("_", " ")}${order.deliveryPersonName ? ` · ${order.deliveryPersonName}` : ""}${order.deliveryTrackingCode ? ` · Tracking ${order.deliveryTrackingCode}` : ""}${order.paymentStatus === "PAID" ? " · Payment received" : ""}`)
+    }
+    previousDeliveryState.current = state
+  }, [order])
+
+  useEffect(() => {
     if (!order?.paymentQrPayload || order.paymentStatus !== "PENDING") { setPaymentQrImage(""); return }
     let active = true
     QRCode.toDataURL(order.paymentQrPayload, { width: 280, margin: 1 }).then(url => { if (active) setPaymentQrImage(url) }).catch(() => { if (active) setPaymentQrImage("") })
@@ -69,6 +86,7 @@ export default function OrderStatusPage() {
       {error && <div role="alert" className="mt-8 rounded-xl border border-destructive/30 p-5"><p className="text-destructive">{error}</p>{error.toLowerCase().includes("sign in") && <Link href={`/account?next=${encodeURIComponent(`/order/${orderNumber}`)}`} className="mt-3 inline-block text-sm text-primary underline">Sign in to view this order</Link>}</div>}
       {!order && !error && <p className="mt-8 text-muted-foreground">Looking up your order…</p>}
       {order && <div className="mt-8 rounded-3xl border border-border bg-card p-6 sm:p-8">
+        {deliveryNotice && <p role="status" className="mb-5 rounded-xl border border-primary/30 bg-primary/10 p-3 text-sm text-primary">{deliveryNotice}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">Order</p><p className="text-xl font-semibold">{order.orderNumber}</p></div><span className="rounded-full bg-primary/10 px-4 py-2 text-sm text-primary">{order.status.replaceAll("_", " ")}</span></div>
         {order.deliveryAddress && <div className="mt-5 rounded-xl border border-border p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Delivering to</p><p className="mt-1 whitespace-pre-wrap text-sm">{order.deliveryAddress}</p><Link href="/account" className="mt-2 inline-block text-xs text-primary underline">Manage saved address</Link></div>}
         <div className="mt-5 rounded-xl border border-border p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Payment</p><p className="mt-1 font-medium">{order.paymentMethod === "MYANMYANPAY" ? "MyanMyanPay MMQR" : "Cash on delivery"} · {order.paymentStatus.replaceAll("_", " ")}</p>{order.paymentTransactionRefId && <p className="mt-1 text-xs text-muted-foreground">Transaction reference: {order.paymentTransactionRefId}</p>}{order.paymentStatus === "PENDING" && order.paymentQrPayload && <div className="mt-4 rounded-xl bg-white p-4 text-center text-slate-900"><p className="text-sm font-semibold">Scan to pay {Number(order.totalAmount).toLocaleString()} {order.currencyCode}</p>{paymentQrImage ? <img src={paymentQrImage} alt="MyanMyanPay payment QR" className="mx-auto mt-3 h-64 w-64" /> : <p className="py-8 text-sm">Preparing QR…</p>}{order.paymentExpiresAt && <p className="mt-2 text-xs text-slate-500">QR expires {new Date(order.paymentExpiresAt).toLocaleString()}</p>}<p className="mt-2 text-xs text-slate-500">Payment status is checked automatically every 30 seconds.</p></div>}</div>
@@ -78,6 +96,7 @@ export default function OrderStatusPage() {
           return <div key={stage} className={`rounded-xl border p-3 text-center text-xs ${reached ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}><span className="mb-1 block">{reached ? "✓" : index + 1}</span>{stage.replaceAll("_", " ")}</div>
         })}</div>
         {order.deliveryStatus === "PICKED_UP" && <p className="mt-3 rounded-xl bg-primary/10 p-3 text-sm text-primary">Order picked up</p>}
+        {(order.deliveryPersonName || order.deliveryProvider || order.deliveryTrackingCode) && <div className="mt-4 rounded-xl border border-border p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Delivery contact</p>{order.deliveryProvider && <p className="mt-2 text-sm font-medium">{order.deliveryProvider}</p>}{order.deliveryPersonName && <p className="mt-1 text-sm">{order.deliveryPersonName}{order.deliveryPersonPhone ? ` · ${order.deliveryPersonPhone}` : ""}</p>}{order.deliveryTrackingCode && <p className="mt-2 text-sm">Tracking code: <span className="font-mono font-semibold">{order.deliveryTrackingCode}</span></p>}{order.deliveryAssignedAt && <p className="mt-1 text-xs text-muted-foreground">Assigned {new Date(order.deliveryAssignedAt).toLocaleString()}</p>}</div>}
         <div className="mt-3 flex items-start justify-between gap-3"><p className="text-sm text-muted-foreground">Current delivery status: <strong className="text-foreground">{order.deliveryStatus.replaceAll("_", " ")}</strong>{order.trackingNote && <span className="mt-1 block text-foreground">{order.trackingNote}</span>}</p><button type="button" onClick={() => void refresh()} className="shrink-0 text-xs text-primary underline">Refresh</button></div>
         {updatedAt && <p className="mt-2 text-xs text-muted-foreground">Updated {updatedAt.toLocaleTimeString()} · automatic refresh every 30 seconds</p>}
         <div className="my-6 border-t border-border" />
