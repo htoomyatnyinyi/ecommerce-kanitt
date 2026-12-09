@@ -31,6 +31,23 @@ export async function callKanittStorefront(path: string, options: { method?: "GE
   try {
     const parsed: unknown = JSON.parse(text)
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Expected a JSON object.")
+    const raw = parsed as Record<string, unknown>
+    if (
+      "data" in raw &&
+      raw.data &&
+      typeof raw.data === "object" &&
+      !Array.isArray(raw.data)
+    ) {
+      return {
+        status: upstream.status,
+        payload: {
+          ...(raw.data as Record<string, unknown>),
+          ...(typeof raw.success === "boolean" ? { success: raw.success } : {}),
+          ...(raw.meta != null ? { meta: raw.meta } : {}),
+          ...(raw.message != null ? { message: String(raw.message) } : {}),
+        } as KanittPayload,
+      }
+    }
     return { status: upstream.status, payload: parsed as KanittPayload }
   } catch {
     return { status: upstream.ok ? 502 : upstream.status, payload: { success: false, message: `Kanitt returned a non-JSON response (HTTP ${upstream.status}). Check that KANITT_API_BASE_URL points to the Kanitt API.` } satisfies KanittPayload }
