@@ -20,5 +20,8 @@ export function productImage(product: StoreProduct) {
 }
 
 export function productPrice(product: StoreProduct) {
-  return Number(product.variants[0]?.price ?? 0)
+  const prices = product.variants
+    .map((variant) => Number(variant.price))
+    .filter((price) => Number.isFinite(price) && price >= 0)
+  return prices.length ? Math.min(...prices) : 0
 }

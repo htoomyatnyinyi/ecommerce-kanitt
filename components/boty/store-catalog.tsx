@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ShoppingBag } from "lucide-react";
+import { Search, ShoppingBag } from "lucide-react";
 import { useCart } from "./cart-context";
 import {
   productImage,
@@ -16,6 +16,9 @@ export function StoreCatalog({ compact = false }: { compact?: boolean }) {
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [currency, setCurrency] = useState("MMK");
   const [category, setCategory] = useState("All");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("featured");
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const { addItem } = useCart();
@@ -60,9 +63,19 @@ export function StoreCatalog({ compact = false }: { compact?: boolean }) {
     ],
     [products],
   );
-  const visibleProducts = products
-    .filter((p) => category === "All" || p.category?.name === category)
-    .slice(0, compact ? 8 : 100);
+  const visibleProducts = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    const filtered = products.filter((product) => {
+      const matchesCategory = category === "All" || product.category?.name === category;
+      const matchesSearch = !query || [product.name, product.description, product.category?.name]
+        .some((value) => value?.toLocaleLowerCase().includes(query));
+      return matchesCategory && matchesSearch;
+    });
+    if (sort === "name") filtered.sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === "price") filtered.sort((a, b) => productPrice(a) - productPrice(b));
+    if (sort === "available") filtered.sort((a, b) => Number(b.variants.some(v => Number(v.stock) > 0)) - Number(a.variants.some(v => Number(v.stock) > 0)));
+    return compact ? filtered.slice(0, 8) : filtered;
+  }, [products, category, search, sort, compact]);
 
   return (
     <section
@@ -82,8 +95,20 @@ export function StoreCatalog({ compact = false }: { compact?: boolean }) {
             Products and availability sync from your Kanitt POS catalog.
           </p>
         </div>
+        {!compact && <div className="mx-auto mb-8 flex max-w-4xl flex-col gap-3 sm:flex-row">
+          <label className="relative flex-1">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products" aria-label="Search products" className="h-12 w-full rounded-full border border-border bg-card pl-11 pr-5 text-sm outline-none transition-colors focus:border-primary" />
+          </label>
+          <select aria-label="Sort products" value={sort} onChange={(event) => setSort(event.target.value)} className="h-12 rounded-full border border-border bg-card px-5 text-sm outline-none focus:border-primary">
+            <option value="featured">Featured</option>
+            <option value="name">Name: A to Z</option>
+            <option value="price">Price: low to high</option>
+            <option value="available">Available first</option>
+          </select>
+        </div>}
         {!compact && categories.length > 1 && (
-          <div className="mb-10 flex flex-wrap justify-center gap-2">
+          <div className="mb-8 flex flex-wrap justify-center gap-2">
             {categories.map((value) => (
               <button
                 key={value}
@@ -96,6 +121,7 @@ export function StoreCatalog({ compact = false }: { compact?: boolean }) {
             ))}
           </div>
         )}
+        {!compact && !loading && !error && <p className="mb-5 text-center text-xs text-muted-foreground">{visibleProducts.length} {visibleProducts.length === 1 ? "product" : "products"}{search ? ` matching “${search}”` : ""}</p>}
         {loading && (
           <p className="py-12 text-center text-muted-foreground">
             Loading Kanitt catalog…
@@ -121,13 +147,10 @@ export function StoreCatalog({ compact = false }: { compact?: boolean }) {
         )}
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {visibleProducts.map((product) => {
-            const stock = product.variants.reduce(
-              (sum, v) => sum + Number(v.stock || 0),
-              0,
-            );
-            const variant =
-              product.variants.find((v) => Number(v.stock || 0) > 0) ||
-              product.variants[0];
+            const variant = product.variants.find(v => v.id === selectedVariants[product.id])
+              || product.variants.find((v) => Number(v.stock || 0) > 0)
+              || product.variants[0];
+            const stock = Number(variant?.stock || 0);
             return (
               <article
                 key={product.id}
@@ -154,9 +177,14 @@ export function StoreCatalog({ compact = false }: { compact?: boolean }) {
                   <p className="mb-3 line-clamp-2 min-h-10 text-sm text-muted-foreground">
                     {product.description || ""}
                   </p>
+                  {product.variants.length > 1 && <label className="mb-3 block text-xs text-muted-foreground">Option
+                    <select value={variant?.id || ""} onChange={event => setSelectedVariants(current => ({ ...current, [product.id]: event.target.value }))} className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary">
+                      {product.variants.map(option => <option key={option.id} value={option.id}>{option.name || option.sku || "Standard"} · {Number(option.price).toLocaleString()} {currency}{Number(option.stock) < 1 ? " · Out of stock" : ""}</option>)}
+                    </select>
+                  </label>}
                   <div className="flex items-center justify-between">
                     <span className="font-medium">
-                      {productPrice(product).toLocaleString()} {currency}
+                      {product.variants.length > 1 ? "From " : ""}{Math.min(...product.variants.map(option => Number(option.price) || 0)).toLocaleString()} {currency}
                     </span>
                     <span
                       className={`text-xs ${stock > 0 ? "text-muted-foreground" : "text-destructive"}`}
@@ -190,6 +218,7 @@ export function StoreCatalog({ compact = false }: { compact?: boolean }) {
             );
           })}
         </div>
+        {!compact && !loading && !error && visibleProducts.length === 0 && <div className="rounded-3xl border border-dashed border-border px-6 py-14 text-center"><p className="font-serif text-2xl">No matching products</p><p className="mt-2 text-sm text-muted-foreground">Try another search or choose a different category.</p><button type="button" onClick={() => { setSearch(""); setCategory("All"); }} className="mt-5 rounded-full border border-border px-5 py-2.5 text-sm hover:bg-card">Clear filters</button></div>}
         {compact && (
           <div className="mt-12 text-center">
             <Link
